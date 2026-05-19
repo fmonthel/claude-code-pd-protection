@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""Operator CLI for cc-guard."""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from hooks.common.cache_client import CacheClient, CacheClientError  # noqa: E402
+from hooks.common.config import load as load_config  # noqa: E402
+
+
+def _client():
+    return CacheClient(load_config().socket_path)
+
+
+def cmd_stats(args) -> int:
+    try:
+        print(json.dumps(_client().stats(), indent=2))
+        return 0
+    except CacheClientError as e:
+        print(f"daemon unreachable: {e}", file=sys.stderr)
+        return 2
+
+
+def cmd_invalidate(args) -> int:
+    try:
+        print(json.dumps(_client().invalidate(args.kind, args.id)))
+        return 0
+    except CacheClientError as e:
+        print(f"daemon unreachable: {e}", file=sys.stderr)
+        return 2
+
+
+def cmd_lookup(args) -> int:
+    try:
+        print(json.dumps(_client().lookup(args.kind, args.id), indent=2))
+        return 0
+    except CacheClientError as e:
+        print(f"daemon unreachable: {e}", file=sys.stderr)
+        return 2
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(prog="cc-guard")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    s_stats = sub.add_parser("stats", help="show cache + daemon metrics")
+    s_stats.set_defaults(fn=cmd_stats)
+
+    s_inv = sub.add_parser("invalidate", help="evict one cache entry")
+    s_inv.add_argument("kind", choices=["aws_account", "hostname", "database", "k8s_context"])
+    s_inv.add_argument("id")
+    s_inv.set_defaults(fn=cmd_invalidate)
+
+    s_look = sub.add_parser("lookup", help="force a lookup (uses cache)")
+    s_look.add_argument("kind", choices=["aws_account", "hostname", "database", "k8s_context"])
+    s_look.add_argument("id")
+    s_look.set_defaults(fn=cmd_lookup)
+
+    args = p.parse_args()
+    return args.fn(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

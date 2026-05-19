@@ -1,0 +1,68 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(rm -rf /*)",
+      "Bash(rm -rf --no-preserve-root*)",
+      "Bash(:(){ :|:& };:)",
+      "Bash(dd * of=/dev/sd*)",
+      "Bash(dd * of=/dev/nvme*)",
+      "Bash(mkfs*)",
+      "Bash(mkfs.*)",
+      "Bash(shred *)",
+      "Bash(wipe *)",
+      "Bash(chmod -R 000 /)",
+      "Bash(chmod -R 777 /)",
+      "Bash(aws kms schedule-key-deletion*)",
+      "Bash(aws s3 rb * --force)",
+      "Bash(aws iam delete-user*)",
+      "Bash(aws iam delete-role*)",
+      "Bash(aws organizations close-account*)",
+      "Bash(aws rds delete-db-cluster --skip-final-snapshot*)",
+      "Bash(aws rds delete-db-instance --skip-final-snapshot*)",
+      "Bash(curl * | sh)",
+      "Bash(curl * | bash)",
+      "Bash(wget * | sh)",
+      "Bash(wget * | bash)"
+    ]
+  },
+  "env": {
+    "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
+    "OTEL_EXPORTER_OTLP_ENDPOINT": "http://127.0.0.1:4317",
+    "OTEL_METRICS_EXPORTER": "otlp",
+    "OTEL_LOGS_EXPORTER": "otlp",
+    "OTEL_LOG_USER_PROMPTS": "1",
+    "CC_AWS_INVENTORY_URL": "https://inventory.corp.example/api/v1/aws",
+    "CC_HOST_INVENTORY_URL": "https://inventory.corp.example/api/v1/host",
+    "CC_INVENTORY_TOKEN_FILE": "/etc/claude-code/inventory.token",
+    "CC_INVENTORY_TIMEOUT_S": "5",
+    "CC_INVENTORY_FAILMODE": "ask",
+    "CC_CACHE_SOCKET": "/run/cc-guard/inventory.sock",
+    "CC_CACHE_DIR": "/var/cache/cc-guard",
+    "CC_AUDIT_JSONL": "/var/log/claude-code/audit.jsonl"
+  },
+  "hooks": {
+    "PreToolUse": [
+      { "matcher": "Bash",                "hooks": [{ "type": "command", "command": "/opt/cc-guard/bin/pretooluse_guard.py" }] },
+      { "matcher": "mcp__aws__.*",        "hooks": [{ "type": "command", "command": "/opt/cc-guard/bin/pretooluse_guard.py" }] },
+      { "matcher": "mcp__postgres__.*",   "hooks": [{ "type": "command", "command": "/opt/cc-guard/bin/pretooluse_guard.py" }] },
+      { "matcher": "mcp__mysql__.*",      "hooks": [{ "type": "command", "command": "/opt/cc-guard/bin/pretooluse_guard.py" }] },
+      { "matcher": "mcp__mongodb__.*",    "hooks": [{ "type": "command", "command": "/opt/cc-guard/bin/pretooluse_guard.py" }] },
+      { "matcher": "mcp__redis__.*",      "hooks": [{ "type": "command", "command": "/opt/cc-guard/bin/pretooluse_guard.py" }] },
+      { "matcher": "mcp__kubernetes__.*", "hooks": [{ "type": "command", "command": "/opt/cc-guard/bin/pretooluse_guard.py" }] },
+      { "matcher": "mcp__ssh__.*",        "hooks": [{ "type": "command", "command": "/opt/cc-guard/bin/pretooluse_guard.py" }] },
+      { "matcher": "mcp__snowflake__.*",  "hooks": [{ "type": "command", "command": "/opt/cc-guard/bin/pretooluse_guard.py" }] }
+    ],
+    "PostToolUse": [
+      { "matcher": ".*", "hooks": [{ "type": "command", "command": "/opt/cc-guard/bin/posttooluse_audit.py" }] }
+    ],
+    "SessionStart": [
+      { "hooks": [{ "type": "command", "command": "/opt/cc-guard/bin/session_audit.py start" }] }
+    ],
+    "Stop": [
+      { "hooks": [{ "type": "command", "command": "/opt/cc-guard/bin/session_audit.py stop" }] }
+    ],
+    "UserPromptSubmit": [
+      { "hooks": [{ "type": "command", "command": "/opt/cc-guard/bin/session_audit.py prompt" }] }
+    ]
+  }
+}

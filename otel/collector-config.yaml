@@ -1,0 +1,105 @@
+# OpenTelemetry Collector pipeline for Claude Code + cc-guard.
+#
+# Inputs:
+#   - Claude Code's built-in OTLP stream (metrics + log events for every
+#     tool decision, token usage, user prompts, etc.)
+#   - cc-guard's PreToolUse/PostToolUse hook emitting OTLP log records
+#     enriched with inventory metadata.
+#
+# Outputs:
+#   - Local JSONL file (forensic record, survives network outages).
+#   - Downstream OTLP backend (your SIEM / observability platform).
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 127.0.0.1:4317
+      http:
+        endpoint: 127.0.0.1:4318
+
+processors:
+  batch:
+    send_batch_size: 512
+    timeout: 5s
+
+  # Promote the hook's `inventory.environment` attribute to the OTel-standard
+  # `deployment.environment` so SIEM dashboards can pivot on it.
+  attributes/enrich:
+    actions:
+      - key: deployment.environment
+        action: insert
+        from_attribute: inventory.environment
+
+  # Drop anything that looks like a secret slipped past the hook's redaction.
+  attributes/redact:
+    actions:
+      - key: audit.tool_input_redacted
+        action: hash
+      - pattern: ".*token.*"
+        action: delete
+      - pattern: ".*password.*"
+        action: delete
+      - pattern: ".*secret.*"
+        action: delete
+
+  resource:
+    attributes:
+      - key: service.name
+        value: claude-code
+        action: upsert
+      - key: service.namespace
+        value: cc-guard
+        action: upsert
+
+  # Alert on anomalies: deny decisions, daemon unreachable, circuit open.
+  filter/alerts:
+    logs:
+      include:
+        match_type: expr
+        expressions:
+          - 'attributes["decision"] == "deny"'
+          - 'attributes["audit.event"] == "session_start" and attributes["audit.prefetch"] != nil'
+
+exporters:
+  file/jsonl:
+    path: /var/log/claude-code/otel-events.jsonl
+    rotation:
+      max_megabytes: 100
+      max_days: 30
+      max_backups: 10
+
+  otlp/backend:
+    endpoint: ${SIEM_OTLP_ENDPOINT}
+    headers:
+      authorization: "Bearer ${SIEM_TOKEN}"
+    tls:
+      insecure: false
+
+  # Optional: dedicated stream for security alerts (denies, breaker opens).
+  otlp/alerts:
+    endpoint: ${ALERT_OTLP_ENDPOINT}
+    headers:
+      authorization: "Bearer ${ALERT_TOKEN}"
+
+service:
+  telemetry:
+    logs:
+      level: info
+  pipelines:
+    logs:
+      receivers: [otlp]
+      processors: [batch, attributes/enrich, attributes/redact, resource]
+      exporters: [file/jsonl, otlp/backend]
+    logs/alerts:
+      receivers: [otlp]
+      processors: [filter/alerts, batch, resource]
+      exporters: [otlp/alerts]
+    metrics:
+      receivers: [otlp]
+      processors: [batch, resource]
+      exporters: [otlp/backend]
+    traces:
+      receivers: [otlp]
+      processors: [batch, resource]
+      exporters: [otlp/backend]

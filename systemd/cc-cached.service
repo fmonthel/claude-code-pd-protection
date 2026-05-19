@@ -1,0 +1,48 @@
+[Unit]
+Description=cc-guard inventory cache daemon (Claude Code production data protection)
+Documentation=https://example.com/cc-guard
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=cc-guard
+Group=cc-guard
+ExecStart=/usr/bin/python3 /opt/cc-guard/bin/cc_cached.py
+Restart=on-failure
+RestartSec=5
+
+EnvironmentFile=-/etc/claude-code/cc-guard.env
+
+RuntimeDirectory=cc-guard
+RuntimeDirectoryMode=0750
+StateDirectory=cc-guard
+StateDirectoryMode=0750
+LogsDirectory=claude-code
+LogsDirectoryMode=0750
+CacheDirectory=cc-guard
+CacheDirectoryMode=0750
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+RestrictNamespaces=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+RestrictRealtime=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+ReadWritePaths=/run/cc-guard /var/cache/cc-guard /var/log/claude-code
+ReadOnlyPaths=/etc/claude-code
+
+[Install]
+WantedBy=multi-user.target
